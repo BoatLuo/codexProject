@@ -16,7 +16,7 @@ pnpm dev
 
 前端运行在 <http://localhost:5174>，后端运行在 <http://localhost:3001>。也可以分别使用 `pnpm dev:web` 和 `pnpm dev:server` 启动。
 
-复制 `.env.example` 为 `apps/server/.env` 可配置后端端口。当前聊天界面仅为本地交互演示，不会调用后端或 AI 服务。
+复制 `.env.example` 为 `apps/server/.env`，设置 `DEEPSEEK_API_KEY` 后即可使用 DeepSeek 聊天。API Key 只由后端读取，不会发送到浏览器。
 
 ## 健康检查
 

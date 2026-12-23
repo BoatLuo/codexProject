@@ -11,7 +11,8 @@
   "dependencies": {
     "cors": "latest",
     "dotenv": "latest",
-    "express": "latest"
+    "express": "latest",
+    "openai": "^5.20.0"
   },
   "devDependencies": {
     "@types/cors": "latest",
