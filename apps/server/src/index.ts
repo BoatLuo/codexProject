@@ -3,10 +3,11 @@ import cors from "cors";
 import express from "express";
 import OpenAI from "openai";
 import { fileURLToPath } from "node:url";
-import type {
-  ChatMessage,
-  ChatRequest,
-} from "../../../packages/shared/src/index.js";
+import type { ChatMessage, ChatRequest } from "@ai-coding-agent/shared";
+import { tools } from "./tools/index.js";
+import { getDeepSeekClient } from "./deepseek-client.js";
+import { runAgent } from "./agent/loop.js";
+import { createAgentRegistry } from "./tools/registry.js";
 
 dotenv.config({ path: fileURLToPath(new URL("../.env", import.meta.url)) });
 
@@ -18,6 +19,79 @@ app.use(express.json());
 
 app.get("/api/health", (_request, response) => {
   response.json({ status: "ok", service: "ai-coding-agent-server" });
+});
+
+app.post("/api/agent", async (request, response) => {
+  const message: unknown = request.body?.message;
+  if (typeof message !== "string" || !message.trim()) {
+    response.status(400).json({ error: "请提供非空的 message 字符串。" });
+    return;
+  }
+  const apiKey = process.env.DEEPSEEK_API_KEY;
+  if (!apiKey) {
+    response.status(503).json({ error: "服务端尚未配置 DeepSeek API Key。" });
+    return;
+  }
+  try {
+    const client = getDeepSeekClient(apiKey);
+    const result = await runAgent(
+      [{ role: "user", content: message }],
+      async (messages, tools) => {
+        const completion = await client.chat.completions.create({
+          model: "deepseek-flash",
+          messages,
+          tools,
+          tool_choice: "auto",
+        });
+        const answer = completion.choices[0]?.message;
+        if (!answer) throw new Error("模型未返回消息。");
+        return answer;
+      },
+      createAgentRegistry(),
+    );
+    response.json(result);
+  } catch {
+    response.status(502).json({ error: "Agent 请求失败，请稍后重试。" });
+  }
+});
+
+app.post("/api/agent/test-tool-call", async (request, response) => {
+  if (process.env.ENABLE_TOOL_CALL_TEST !== "true") {
+    response.sendStatus(404);
+    return;
+  }
+  const message: unknown = request.body?.message;
+  if (typeof message !== "string" || !message.trim()) {
+    response.status(400).json({ error: "请提供非空的 message 字符串。" });
+    return;
+  }
+
+  const apiKey = process.env.DEEPSEEK_API_KEY;
+  if (!apiKey) {
+    response.status(503).json({ error: "服务端尚未配置 DeepSeek API Key。" });
+    return;
+  }
+
+  try {
+    const client = getDeepSeekClient(apiKey);
+    const completion = await client.chat.completions.create({
+      model: "deepseek-flash",
+      messages: [{ role: "user", content: message }],
+      tools,
+      tool_choice: "auto",
+    });
+    const result = completion.choices[0]?.message;
+    if (!result) {
+      response.status(502).json({ error: "模型未返回可用消息。" });
+      return;
+    }
+    response.json({
+      content: result.content,
+      tool_calls: result.tool_calls ?? [],
+    });
+  } catch {
+    response.status(502).json({ error: "模型请求失败，请稍后重试。" });
+  }
 });
 
 app.post("/api/chat", async (request, response) => {
@@ -48,31 +122,24 @@ app.post("/api/chat", async (request, response) => {
     });
 
   if (!validMessages) {
-    response
-      .status(400)
-      .json({
-        error:
-          "请求格式错误：至少提供一条有效的 system、user 或 assistant 消息。",
-      });
+    response.status(400).json({
+      error:
+        "请求格式错误：至少提供一条有效的 system、user 或 assistant 消息。",
+    });
     return;
   }
 
   const apiKey = process.env.DEEPSEEK_API_KEY;
   if (!apiKey) {
-    response
-      .status(503)
-      .json({
-        error:
-          "服务端尚未配置 DeepSeek API Key。请在后端环境中设置 DEEPSEEK_API_KEY。",
-      });
+    response.status(503).json({
+      error:
+        "服务端尚未配置 DeepSeek API Key。请在后端环境中设置 DEEPSEEK_API_KEY。",
+    });
     return;
   }
 
   try {
-    const client = new OpenAI({
-      apiKey,
-      baseURL: process.env.DEEPSEEK_BASE_URL ?? "https://api.deepseek.com",
-    });
+    const client = getDeepSeekClient(apiKey);
     const completion = await client.chat.completions.create({
       model: "deepseek-flash",
       messages: messages as ChatMessage[],
@@ -126,7 +193,9 @@ app.post("/api/chat/stream", async (request, response) => {
     });
 
   if (!validMessages) {
-    response.status(400).json({ error: "请求格式错误：至少提供一条有效消息。" });
+    response
+      .status(400)
+      .json({ error: "请求格式错误：至少提供一条有效消息。" });
     return;
   }
 
@@ -162,10 +231,7 @@ app.post("/api/chat/stream", async (request, response) => {
   };
 
   try {
-    const client = new OpenAI({
-      apiKey,
-      baseURL: process.env.DEEPSEEK_BASE_URL ?? "https://api.deepseek.com",
-    });
+    const client = getDeepSeekClient(apiKey);
     const stream = await client.chat.completions.create(
       {
         model: "deepseek-flash",

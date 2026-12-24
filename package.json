@@ -7,6 +7,7 @@
     "dev": "pnpm --parallel --filter @ai-coding-agent/web --filter @ai-coding-agent/server dev",
     "dev:web": "pnpm --filter @ai-coding-agent/web dev",
     "dev:server": "pnpm --filter @ai-coding-agent/server dev",
+    "dev:mcp": "pnpm --filter @ai-coding-agent/mcp-server --silent dev",
     "build": "pnpm -r build",
     "typecheck": "pnpm -r typecheck"
   }

@@ -9,6 +9,7 @@
     "typecheck": "tsc --noEmit -p tsconfig.json"
   },
   "dependencies": {
+    "@ai-coding-agent/shared": "workspace:*",
     "cors": "latest",
     "dotenv": "latest",
     "express": "latest",
